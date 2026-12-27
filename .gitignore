@@ -1,0 +1,4 @@
+.env
+miner_state.json
+miner_state.json.tmp
+btc-lottery-miner

@@ -1,0 +1,25 @@
+[Unit]
+Description=BTC Idle Solo Lottery Miner with Telegram Bot
+After=network-online.target
+Wants=network-online.target
+
+[Service]
+Type=simple
+WorkingDirectory=/opt/btc-lottery-miner
+ExecStart=/opt/btc-lottery-miner/btc-lottery-miner -env /opt/btc-lottery-miner/.env
+Restart=always
+RestartSec=10
+
+# True idle background priority so it never slows down interactive workloads.
+Nice=19
+CPUSchedulingPolicy=idle
+IOSchedulingClass=idle
+
+# Basic hardening
+NoNewPrivileges=true
+PrivateTmp=true
+ProtectSystem=strict
+ReadWritePaths=/opt/btc-lottery-miner
+
+[Install]
+WantedBy=multi-user.target

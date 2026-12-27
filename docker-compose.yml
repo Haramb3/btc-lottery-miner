@@ -1,0 +1,38 @@
+services:
+  btc-lottery-miner:
+    build: .
+    container_name: btc-lottery-miner
+    user: "${PUID:-1000}:${PGID:-1000}"
+    restart: unless-stopped
+    init: true
+    stop_grace_period: 10s
+
+    # Loads BTC_ADDRESS, STRATUM_HOST, TELEGRAM_BOT_TOKEN, etc.
+    env_file:
+      - .env
+    environment:
+      - STATE_FILE=/data/miner_state.json
+
+    # Persists lifetime hashes, uptime, best difficulty, and recent attempts.
+    volumes:
+      - ./data:/data
+
+    # Keep the HP Mini PC cool, quiet, and responsive for other services.
+    cpus: "1.0"
+    cpu_shares: 128
+    mem_limit: "64m"
+    memswap_limit: "64m"
+
+    # Security hardening & zero unnecessary disk writes.
+    read_only: true
+    security_opt:
+      - no-new-privileges:true
+    cap_drop:
+      - ALL
+
+    # Prevent infinite logs from filling the Mini PC's SSD over months/years.
+    logging:
+      driver: json-file
+      options:
+        max-size: "10m"
+        max-file: "3"
