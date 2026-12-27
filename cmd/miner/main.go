@@ -58,6 +58,17 @@ func main() {
 		log.Fatalf("state load error (%s): %v", cfg.StateFile, err)
 	}
 
+	// Values set with /duty and /interval override the config file.
+	{
+		saved := store.Snapshot()
+		if saved.DutyCycle >= 1 && saved.DutyCycle <= 100 {
+			cfg.DutyCycle = saved.DutyCycle
+		}
+		if d := time.Duration(saved.ReportIntervalSec) * time.Second; d >= 10*time.Second && d <= 24*time.Hour {
+			cfg.ReportInterval = d
+		}
+	}
+
 	ctx, stop := signal.NotifyContext(context.Background(), os.Interrupt, syscall.SIGTERM)
 	defer stop()
 
@@ -94,6 +105,7 @@ func main() {
 				OnDisconnect:  a.onDisconnect,
 			},
 		)
+		a.stratum.SuggestDiff = cfg.SuggestDiff
 	}
 
 	log.Printf("========================================")
@@ -460,7 +472,7 @@ func (a *app) reportLoop(ctx context.Context) {
 			interval = newInterval
 			timer.Reset(interval)
 		case <-timer.C:
-			a.bot.Send(a.formatStatusMessage("⛏ <b>Periodic Mining Digest</b>"))
+			a.bot.Send(a.formatStatusMessage("⛏ <b>Mining Summary</b>"))
 			timer.Reset(interval)
 		}
 	}
@@ -476,6 +488,7 @@ func (a *app) handleCommand(cmd, args string) string {
 			"/blocks — Recent completed blocks &amp; hashes per block\n" +
 			"/best — Session &amp; all-time best attempted block\n" +
 			"/recent — Top recent attempted block hashes\n" +
+			"/odds — Chance of finding a block at the current hashrate\n" +
 			"/pause — Pause hashing (keeps bot alive)\n" +
 			"/resume — Resume hashing\n" +
 			"/duty &lt;1-100&gt; — Set CPU duty cycle %\n" +
@@ -581,6 +594,10 @@ func (a *app) handleCommand(cmd, args string) string {
 		}
 		return b.String()
 
+	case "/odds":
+		st := a.engine.Stats()
+		return formatOdds(st.HashrateHPS, st.NetworkDiff)
+
 	case "/pause":
 		a.engine.SetPaused(true)
 		return "⏸ Mining <b>paused</b>. Send /resume to continue."
@@ -598,6 +615,8 @@ func (a *app) handleCommand(cmd, args string) string {
 			return "Invalid value. Use an integer between 1 and 100, e.g. <code>/duty 25</code>."
 		}
 		got := a.engine.SetDutyCycle(v)
+		a.store.SetDutyCycle(got)
+		a.flushStats()
 		return fmt.Sprintf("⚙️ CPU duty cycle updated to <code>%d%%</code>.", got)
 
 	case "/interval":
@@ -614,6 +633,8 @@ func (a *app) handleCommand(cmd, args string) string {
 		a.mu.Lock()
 		a.reportInterval = d
 		a.mu.Unlock()
+		a.store.SetReportInterval(d)
+		a.flushStats()
 		select {
 		case a.intervalCh <- d:
 		default:

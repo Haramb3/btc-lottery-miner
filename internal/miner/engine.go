@@ -3,7 +3,6 @@ package miner
 import (
 	"context"
 	"crypto/rand"
-	"crypto/sha256"
 	"encoding/binary"
 	"encoding/hex"
 	"fmt"
@@ -399,6 +398,7 @@ func (e *Engine) workerLoop(ctx context.Context, workerID int) {
 	var activeSeq uint64
 	var activeJob *stratum.Job
 	var hdr [80]byte
+	var mid headerHasher
 	var en2Bytes []byte
 	var en2Hex string
 	var coinbase []byte
@@ -468,6 +468,7 @@ func (e *Engine) workerLoop(ctx context.Context, workerID int) {
 			merkle := btc.MerkleRoot(coinbase, activeJob.MerkleBranches)
 
 			hdr = btc.BuildHeader(activeJob.Version, activeJob.PrevHash, merkle, activeJob.NTime, activeJob.NBits, 0)
+			mid.reset(&hdr)
 			blockTop = binary.BigEndian.Uint64(activeJob.BlockTargetBE[0:8])
 			// Start each worker on a slightly offset nonce.
 			nonce = uint32(workerID) * 0x01000000
@@ -497,8 +498,7 @@ func (e *Engine) workerLoop(ctx context.Context, workerID int) {
 
 		for i := uint32(0); i < batchSize; i++ {
 			binary.LittleEndian.PutUint32(hdr[76:80], nonce)
-			firstHash = sha256.Sum256(hdr[:])
-			lastHash = sha256.Sum256(firstHash[:])
+			mid.sum(&hdr, &firstHash, &lastHash)
 			hashesDone++
 
 			// Fast big-endian top-64-bit pre-filter (zero allocations).
