@@ -74,6 +74,9 @@ type Client struct {
 	username string
 	password string
 	agent    string
+
+	// SuggestDiff, if above zero, is sent as mining.suggest_difficulty.
+	SuggestDiff float64
 	cb       Callbacks
 
 	nextID atomic.Uint64
@@ -264,6 +267,13 @@ func (c *Client) runOnce(ctx context.Context) error {
 	var authOK bool
 	if err := json.Unmarshal(authResp.Result, &authOK); err != nil || !authOK {
 		return fmt.Errorf("authorization rejected (result=%s, err=%s)", string(authResp.Result), string(authResp.Error))
+	}
+
+	if c.SuggestDiff > 0 {
+		// Optional in Stratum: the pool may ignore it, so no reply is awaited.
+		if err := c.writeJSON(rpcRequest{ID: c.nextID.Add(1), Method: "mining.suggest_difficulty", Params: []any{c.SuggestDiff}}); err != nil {
+			return fmt.Errorf("suggest difficulty: %w", err)
+		}
 	}
 
 	c.stateMu.Lock()

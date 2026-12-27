@@ -30,6 +30,7 @@ A lightweight, **zero-dependency** Go solo Bitcoin lottery miner designed to run
 | `/blocks` | Current in-progress block + last 5 completed blocks with hashes per block |
 | `/best` | All-time best & session best attempted block + odds vs network target |
 | `/recent` | Top 5 recent best attempted block hashes |
+| `/odds` | Chance per day and year at the current hashrate |
 | `/pause` | Pause mining workers (keeps bot & pool alive) |
 | `/resume` | Resume mining |
 | `/duty <1-100>` | Change CPU duty cycle on the fly (e.g. `/duty 20`) |
@@ -137,6 +138,13 @@ pct exec 120 -- journalctl -u btc-lottery-miner -f
 pct exec 120 -- cat /opt/btc-lottery-miner/miner_state.json
 pct exec 120 -- nano /opt/btc-lottery-miner/.env && pct exec 120 -- systemctl restart btc-lottery-miner
 ```
+
+## Updating a Proxmox install
+From the Proxmox node console, with a commit you have reviewed:
+```bash
+bash deploy/update.sh <CTID> <commit-sha>
+```
+Wallet, settings and stats are kept. `/duty` and `/interval` values are saved and override `.env`.
 
 ## Running Tests & Benchmarks
 ```bash

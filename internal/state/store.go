@@ -58,6 +58,10 @@ type Snapshot struct {
 	RecentBest      []Attempt      `json:"recent_best"`
 	RecentBlocks    []BlockSummary `json:"recent_blocks"`
 	UpdatedAt       time.Time      `json:"updated_at"`
+
+	// Set from Telegram; zero means use the configured value.
+	DutyCycle         int `json:"duty_cycle,omitempty"`
+	ReportIntervalSec int `json:"report_interval_sec,omitempty"`
 }
 
 const (
@@ -170,6 +174,20 @@ func (s *Store) RecordShareResult(accepted bool) {
 		s.data.SharesRejected++
 	}
 	s.data.UpdatedAt = time.Now().UTC()
+}
+
+// SetDutyCycle remembers a duty cycle chosen at runtime.
+func (s *Store) SetDutyCycle(pct int) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data.DutyCycle = pct
+}
+
+// SetReportInterval remembers a digest interval chosen at runtime.
+func (s *Store) SetReportInterval(d time.Duration) {
+	s.mu.Lock()
+	defer s.mu.Unlock()
+	s.data.ReportIntervalSec = int(d / time.Second)
 }
 
 // Save atomically writes the current snapshot to disk.

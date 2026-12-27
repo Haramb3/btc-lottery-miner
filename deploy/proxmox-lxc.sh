@@ -239,10 +239,10 @@ main() {
   prompt_default WORKER_NAME         "Worker name"                           "hp-minipc-lxc"
   prompt_default MINER_THREADS       "Mining threads"                        "1"
   prompt_default MINER_DUTY_CYCLE    "CPU duty cycle % (1-100, quiet=15-25)" "25"
-  prompt_default REPORT_INTERVAL     "Periodic Telegram digest interval"     "1h"
+  prompt_default REPORT_INTERVAL     "Telegram summary interval"             "24h"
   prompt_default BEST_NOTIFY_COOLDOWN "Best-share alert cooldown"            "5m"
   prompt_default MIN_NOTIFY_DIFF     "Min diff for best-share alert"         "1.0"
-  prompt_default NOTIFY_BLOCK_SUMMARY "Send per-block hash summaries?"       "true"
+  prompt_default NOTIFY_BLOCK_SUMMARY "Send per-block hash summaries?"       "false"
   prompt_default NOTIFY_POOL_EVENTS  "Send pool connect/disconnect alerts?"  "true"
   prompt_default NOTIFY_NEW_JOBS     "Send every template refresh (noisy)?"  "false"
 

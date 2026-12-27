@@ -17,6 +17,7 @@ type Config struct {
 	StratumHost string
 	StratumPort int
 	StratumPass string
+	SuggestDiff float64
 	BTCAddress  string
 	WorkerName  string
 	OfflineMode bool
@@ -60,6 +61,7 @@ func Load(envPath string) (Config, error) {
 		StratumHost:        getEnv("STRATUM_HOST", "solo.ckpool.org"),
 		StratumPort:        getEnvInt("STRATUM_PORT", 3333),
 		StratumPass:        getEnv("STRATUM_PASSWORD", "x"),
+		SuggestDiff:        getEnvFloat("STRATUM_SUGGEST_DIFF", 1),
 		BTCAddress:         strings.TrimSpace(getEnv("BTC_ADDRESS", "")),
 		WorkerName:         strings.TrimSpace(getEnv("WORKER_NAME", "idle-miner")),
 		OfflineMode:        getEnvBool("OFFLINE_MODE", false),
@@ -67,12 +69,12 @@ func Load(envPath string) (Config, error) {
 		DutyCycle:          getEnvInt("MINER_DUTY_CYCLE", 25),
 		TelegramBotToken:   strings.TrimSpace(getEnv("TELEGRAM_BOT_TOKEN", "")),
 		TelegramChatID:     getEnvInt64("TELEGRAM_CHAT_ID", 0),
-		ReportInterval:     getEnvDuration("REPORT_INTERVAL", time.Hour),
+		ReportInterval:     getEnvDuration("REPORT_INTERVAL", 24*time.Hour),
 		BestNotifyCooldown: getEnvDuration("BEST_NOTIFY_COOLDOWN", 5*time.Minute),
 		MinNotifyDiff:      getEnvFloat("MIN_NOTIFY_DIFF", 1.0),
 		NotifyPoolEvents:   getEnvBool("NOTIFY_POOL_EVENTS", true),
 		NotifyNewJobs:      getEnvBool("NOTIFY_NEW_JOBS", false),
-		NotifyBlockSummary: getEnvBool("NOTIFY_BLOCK_SUMMARY", true),
+		NotifyBlockSummary: getEnvBool("NOTIFY_BLOCK_SUMMARY", false),
 		StateFile:          getEnv("STATE_FILE", "miner_state.json"),
 	}
 
