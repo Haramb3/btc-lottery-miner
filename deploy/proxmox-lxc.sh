@@ -23,7 +23,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 
-GO_VERSION="${GO_VERSION:-1.24.3}"
+GO_VERSION="${GO_VERSION:-1.26.12}"
+# Official SHA-256 sums from https://go.dev/dl/ (set GO_SHA256 if you override GO_VERSION).
+GO_SHA256="${GO_SHA256:-}"
 APP_DIR="/opt/btc-lottery-miner"
 SERVICE_NAME="btc-lottery-miner"
 TMP_FILES=()
@@ -127,7 +129,8 @@ detect_chat_id_via_lxc() {
     set -euo pipefail
     trap "rm -f /tmp/.tg_tok" EXIT
     TOK="$(cat /tmp/.tg_tok)"
-    BODY="$(curl -fsS --max-time 15 "https://api.telegram.org/bot${TOK}/getUpdates" || true)"
+    # URL goes via stdin so the token stays out of the process arguments.
+    BODY="$(printf "url = \"https://api.telegram.org/bot%s/getUpdates\"\n" "$TOK" | curl -fsS --max-time 15 -K - || true)"
     printf "%s" "$BODY" | python3 -c "
 import json, sys
 try:
@@ -150,6 +153,13 @@ main() {
 
   local HOST_ARCH
   HOST_ARCH="$(detect_arch)"
+  if [[ -z "$GO_SHA256" ]]; then
+    case "$GO_VERSION-$HOST_ARCH" in
+      1.26.12-amd64) GO_SHA256=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f ;;
+      1.26.12-arm64) GO_SHA256=f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428 ;;
+      *) die "No pinned checksum for Go $GO_VERSION ($HOST_ARCH); set GO_SHA256." ;;
+    esac
+  fi
 
   echo ""
   echo "=========================================================="
@@ -209,15 +219,7 @@ main() {
       fi
     fi
     if [[ -z "${BTC_ADDRESS:-}" ]]; then
-      read -r -p "Bitcoin payout address (leave blank to generate encrypted bc1q... wallet on host): " BTC_ADDRESS || true
-    fi
-    if [[ -z "${BTC_ADDRESS:-}" ]]; then
-      if [[ -x "$SCRIPT_DIR/create-wallet.sh" || -f "$SCRIPT_DIR/create-wallet.sh" ]]; then
-        bash "$SCRIPT_DIR/create-wallet.sh"
-        BTC_ADDRESS="$(tr -d '[:space:]' < /root/.btc-lottery-wallet/address.txt)"
-      else
-        die "BTC_ADDRESS is required unless OFFLINE_MODE=true (or deploy/create-wallet.sh is present)."
-      fi
+      read -r -p "Bitcoin payout address (from a hardware or offline wallet): " BTC_ADDRESS || true
     fi
     [[ -n "${BTC_ADDRESS:-}" ]] || die "BTC_ADDRESS is required unless OFFLINE_MODE=true."
   else
@@ -374,6 +376,7 @@ main() {
       set -euo pipefail
       export PATH=\"/usr/local/go/bin:\$PATH\"
       curl -fsSL \"https://go.dev/dl/go${GO_VERSION}.linux-${HOST_ARCH}.tar.gz\" -o /tmp/go.tar.gz
+      echo \"${GO_SHA256}  /tmp/go.tar.gz\" | sha256sum -c -
       rm -rf /usr/local/go
       tar -C /usr/local -xzf /tmp/go.tar.gz
       rm -f /tmp/go.tar.gz
