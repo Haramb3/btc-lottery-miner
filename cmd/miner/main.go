@@ -39,6 +39,7 @@ type app struct {
 	lastSavedHashes  uint64
 	lastSavedAt      time.Time
 
+	lastJobAt    time.Time // guarded by mu
 	payoutScript []byte
 	payoutBad    bool // only touched by the stratum read goroutine
 }
@@ -147,6 +148,19 @@ func main() {
 					a.engine.SetJob(miner.MakeOfflineJobSeq(simSeq))
 				}
 			}
+		}()
+	}
+
+	if a.stratum != nil {
+		a.mu.Lock()
+		if a.lastJobAt.IsZero() {
+			a.lastJobAt = time.Now()
+		}
+		a.mu.Unlock()
+		wg.Add(1)
+		go func() {
+			defer wg.Done()
+			a.watchdogLoop(ctx)
 		}()
 	}
 
@@ -287,6 +301,10 @@ func (a *app) OnBlockComplete(bs state.BlockSummary) {
 // --- Stratum Callbacks ---
 
 func (a *app) onJob(job stratum.Job) {
+	a.mu.Lock()
+	a.lastJobAt = time.Now()
+	a.mu.Unlock()
+
 	tx := append([]byte{}, job.CoinB1...)
 	tx = append(tx, job.Extranonce1...)
 	tx = append(tx, make([]byte, job.Extranonce2Size)...)
