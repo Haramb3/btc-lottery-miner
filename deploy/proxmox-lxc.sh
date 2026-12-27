@@ -30,7 +30,9 @@ TMP_FILES=()
 
 cleanup() {
   for f in "${TMP_FILES[@]:-}"; do
-    [[ -n "$f" && -e "$f" ]] && rm -rf -- "$f"
+    if [[ -n "$f" && -e "$f" ]]; then
+      rm -rf -- "$f"
+    fi
   done
 }
 trap cleanup EXIT
@@ -193,7 +195,30 @@ main() {
   if [[ "$OFFLINE_MODE" != "true" ]]; then
     prompt_default STRATUM_HOST      "Stratum solo pool host"                "solo.ckpool.org"
     prompt_default STRATUM_PORT      "Stratum solo pool port"                "3333"
-    prompt_default BTC_ADDRESS       "Bitcoin payout address (bc1q...)"      ""
+    if [[ -z "${BTC_ADDRESS:-}" ]]; then
+      if [[ -f /root/.btc-lottery-wallet/address.txt ]]; then
+        local existing_addr
+        existing_addr="$(tr -d '[:space:]' < /root/.btc-lottery-wallet/address.txt)"
+        if [[ -n "$existing_addr" ]]; then
+          ok "Found existing Proxmox host wallet: $existing_addr"
+          read -r -p "Use this address? [Y/n]: " use_existing || true
+          if [[ ! "${use_existing:-Y}" =~ ^[Nn]$ ]]; then
+            BTC_ADDRESS="$existing_addr"
+          fi
+        fi
+      fi
+    fi
+    if [[ -z "${BTC_ADDRESS:-}" ]]; then
+      read -r -p "Bitcoin payout address (leave blank to generate encrypted bc1q... wallet on host): " BTC_ADDRESS || true
+    fi
+    if [[ -z "${BTC_ADDRESS:-}" ]]; then
+      if [[ -x "$SCRIPT_DIR/create-wallet.sh" || -f "$SCRIPT_DIR/create-wallet.sh" ]]; then
+        bash "$SCRIPT_DIR/create-wallet.sh"
+        BTC_ADDRESS="$(tr -d '[:space:]' < /root/.btc-lottery-wallet/address.txt)"
+      else
+        die "BTC_ADDRESS is required unless OFFLINE_MODE=true (or deploy/create-wallet.sh is present)."
+      fi
+    fi
     [[ -n "${BTC_ADDRESS:-}" ]] || die "BTC_ADDRESS is required unless OFFLINE_MODE=true."
   else
     STRATUM_HOST="${STRATUM_HOST:-solo.ckpool.org}"

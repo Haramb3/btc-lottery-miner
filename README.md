@@ -109,21 +109,23 @@ docker run -d --name btc-miner --restart unless-stopped \
 The included [`deploy/proxmox-lxc.sh`](deploy/proxmox-lxc.sh) script runs from your **Proxmox node console** (as `root`) and automates everything:
 - Auto-detects the next free `CTID`, active `rootdir` & `vztmpl` storage, and bridge (`vmbr0`).
 - Downloads the Debian 12 LXC template if not cached yet.
+- If you don't have a Bitcoin payout address yet, it automatically offers to run [`deploy/create-wallet.sh`](deploy/create-wallet.sh) right on the **Proxmox host** (never inside the LXC) to generate a fresh, encrypted single-use `bc1q...` (P2WPKH) payout wallet — only the public address is passed into the mining LXC.
 - Creates a lightweight **unprivileged LXC** (`1 vCPU`, `cpuunits=128`, `256 MB RAM`, `2 GB disk`, `onboot=1`).
 - Securely prompts for `TELEGRAM_BOT_TOKEN` (hidden input) — **never paste tokens in chat** — and can even auto-detect your `TELEGRAM_CHAT_ID` after you message `/start` to your bot.
 - Installs either the prebuilt matching-arch binary or compiles a fresh static Go `1.24` binary inside the LXC and deletes Go afterwards so the container stays tiny.
 - Configures a hardened `btcminer` user, idle `systemd` service (`Nice=19`, `CPUSchedulingPolicy=idle`, `Restart=always`), and a `20 MB` `journald` log cap so logs never fill your disk.
 
-From your local machine, copy the project to your Proxmox node:
+One-line deploy from your **Proxmox node console** (uses `curl` + `tar`, no `git` required):
 ```bash
-scp -r btc-lottery-miner root@<PROXMOX_IP>:/root/
-```
-Then in the **Proxmox node console**:
-```bash
-cd /root/btc-lottery-miner
-bash deploy/proxmox-lxc.sh
+rm -rf /root/btc-lottery-miner-main && curl -fsSL https://github.com/Haramb3/btc-lottery-miner/archive/refs/heads/main.tar.gz | tar -xz -C /root && bash /root/btc-lottery-miner-main/deploy/proxmox-lxc.sh
 ```
 *(You can also pass overrides non-interactively, e.g. `CTID=120 MINER_DUTY_CYCLE=15 OFFLINE_MODE=true bash deploy/proxmox-lxc.sh`.)*
+
+### Wallet & Post-Quantum Note (`deploy/create-wallet.sh`)
+- As of December 2026, Bitcoin mainnet does **not** yet have active post-quantum signature schemes (BIP-360 / P2MR `bc1z...` and Waystone/SHRINCS are still proposals).
+- The most quantum-resistant spendable Bitcoin address today is a **fresh, never-reused native SegWit (`bc1q...`, P2WPKH)** address, because your public key stays hidden behind `HASH160` (`RIPEMD160(SHA256(pubkey))`) until you spend from it (unlike Taproot `bc1p...`, which exposes the public key immediately).
+- [`deploy/create-wallet.sh`](deploy/create-wallet.sh) uses OpenSSL's audited `secp256k1` CSPRNG, verifies all encoding math against the official Bitcoin test vector (`privkey=1` → `bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4`), and stores the private key/WIF encrypted with `AES-256-CBC` + `PBKDF2-SHA512` (600,000 iterations) in `/root/.btc-lottery-wallet/wallet.json.enc` (`chmod 400`).
+- Back up `/root/.btc-lottery-wallet/wallet.json.enc` (and remember your passphrase) **off** the Mini PC. Verify decryption anytime with `bash deploy/create-wallet.sh --decrypt`.
 
 After deployment (replace `120` with your printed CTID):
 ```bash
