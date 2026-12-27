@@ -15,6 +15,7 @@ import (
 	"syscall"
 	"time"
 
+	"btc-lottery-miner/internal/btc"
 	"btc-lottery-miner/internal/config"
 	"btc-lottery-miner/internal/miner"
 	"btc-lottery-miner/internal/state"
@@ -37,6 +38,9 @@ type app struct {
 	lastPoolNotifyAt time.Time
 	lastSavedHashes  uint64
 	lastSavedAt      time.Time
+
+	payoutScript []byte
+	payoutBad    bool // only touched by the stratum read goroutine
 }
 
 func main() {
@@ -72,6 +76,10 @@ func main() {
 	}
 
 	if !cfg.OfflineMode {
+		a.payoutScript, err = btc.AddressScript(cfg.BTCAddress)
+		if err != nil {
+			log.Fatalf("BTC_ADDRESS: %v", err)
+		}
 		a.stratum = stratum.NewClient(
 			cfg.StratumAddr(),
 			cfg.WorkerUsername(),
@@ -239,7 +247,7 @@ func (a *app) OnShareFound(sub stratum.ShareSubmission) {
 
 	if a.bot != nil && sub.IsBlock {
 		msg := fmt.Sprintf(
-			"🎉🚨 <b>BITCOIN BLOCK FOUND!</b> 🚨🎉\n"+
+			"🚨 <b>Block candidate found</b> (awaiting pool confirmation)\n"+
 				"Mode: <b>%s</b>\n"+
 				"Block Height: <code>%d</code>\n"+
 				"Block Hash: <code>%s</code>\n"+
@@ -279,7 +287,22 @@ func (a *app) OnBlockComplete(bs state.BlockSummary) {
 // --- Stratum Callbacks ---
 
 func (a *app) onJob(job stratum.Job) {
+	tx := append([]byte{}, job.CoinB1...)
+	tx = append(tx, job.Extranonce1...)
+	tx = append(tx, make([]byte, job.Extranonce2Size)...)
+	tx = append(tx, job.CoinB2...)
+	if !btc.PaysMajority(tx, a.payoutScript) {
+		a.engine.SetBlocked(true)
+		log.Printf("[security] job %q does not pay BTC_ADDRESS; mining stopped", job.ID)
+		if a.bot != nil && !a.payoutBad {
+			a.bot.Send("🚨 <b>Pool job does not pay your address.</b> Mining stopped until a valid job arrives.")
+		}
+		a.payoutBad = true
+		return
+	}
+	a.payoutBad = false
 	a.engine.SetJob(job)
+	a.engine.SetBlocked(false)
 	if a.cfg.NotifyNewJobs && a.bot != nil {
 		a.bot.Send(fmt.Sprintf(
 			"📦 <b>New Block Template</b>\nHeight: <code>%s</code>\nJob: <code>%s</code>\nNetwork Diff: <code>%s</code>",
@@ -304,8 +327,12 @@ func (a *app) onShareResult(res stratum.ShareResult) {
 		return
 	}
 	if res.Accepted {
+		title := "Share Accepted by Pool"
+		if res.Submission.IsBlock {
+			title = "🎉 BLOCK ACCEPTED by Pool"
+		}
 		a.bot.Send(fmt.Sprintf(
-			"✅ <b>Share Accepted by Pool</b>\nDiff: <code>%s</code>\nHash: <code>%s</code>\nJob: <code>%s</code>",
+			"✅ <b>"+title+"</b>\nDiff: <code>%s</code>\nHash: <code>%s</code>\nJob: <code>%s</code>",
 			fmtDiff(res.Submission.Diff), res.Submission.HashDisplay, html.EscapeString(res.Submission.JobID),
 		))
 	} else {

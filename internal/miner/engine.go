@@ -144,6 +144,7 @@ type Engine struct {
 	threads     int
 	dutyCycle   atomic.Int32
 	paused      atomic.Bool
+	blocked     atomic.Bool // set while the pool job fails payout verification
 	offlineMode bool
 
 	handler EventHandler
@@ -272,6 +273,9 @@ func (e *Engine) setShareDiffLocked(diff float64) {
 func (e *Engine) SetPaused(paused bool) {
 	e.paused.Store(paused)
 }
+
+// SetBlocked stops hashing independently of the user's pause setting.
+func (e *Engine) SetBlocked(v bool) { e.blocked.Store(v) }
 
 // IsPaused reports whether mining is currently paused.
 func (e *Engine) IsPaused() bool {
@@ -407,7 +411,7 @@ func (e *Engine) workerLoop(ctx context.Context, workerID int) {
 		if ctx.Err() != nil {
 			return
 		}
-		if e.paused.Load() {
+		if e.paused.Load() || e.blocked.Load() {
 			select {
 			case <-ctx.Done():
 				return

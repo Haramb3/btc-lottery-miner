@@ -115,13 +115,17 @@ The included [`deploy/proxmox-lxc.sh`](deploy/proxmox-lxc.sh) script runs from y
 - Installs either the prebuilt matching-arch binary or compiles a fresh static Go `1.24` binary inside the LXC and deletes Go afterwards so the container stays tiny.
 - Configures a hardened `btcminer` user, idle `systemd` service (`Nice=19`, `CPUSchedulingPolicy=idle`, `Restart=always`), and a `20 MB` `journald` log cap so logs never fill your disk.
 
-One-line deploy from your **Proxmox node console** (uses `curl` + `tar`, no `git` required):
+Deploy from your **Proxmox node console**. Pick a commit you have reviewed, and read the script before running it as root:
 ```bash
-rm -rf /root/btc-lottery-miner-main && curl -fsSL https://github.com/Haramb3/btc-lottery-miner/archive/refs/heads/main.tar.gz | tar -xz -C /root && bash /root/btc-lottery-miner-main/deploy/proxmox-lxc.sh
+SHA=<reviewed-commit-sha>
+curl -fsSL "https://github.com/Haramb3/btc-lottery-miner/archive/$SHA.tar.gz" | tar -xz -C /root
+less "/root/btc-lottery-miner-$SHA/deploy/proxmox-lxc.sh"
+bash "/root/btc-lottery-miner-$SHA/deploy/proxmox-lxc.sh"
 ```
 *(You can also pass overrides non-interactively, e.g. `CTID=120 MINER_DUTY_CYCLE=15 OFFLINE_MODE=true bash deploy/proxmox-lxc.sh`.)*
 
 ### Wallet & Post-Quantum Note (`deploy/create-wallet.sh`)
+> Prefer a hardware or offline wallet. This script handles the private key and passphrase on the host, including temporary files on disk,. The installer runs it if you leave the payout address blank.
 - As of December 2026, Bitcoin mainnet does **not** yet have active post-quantum signature schemes (BIP-360 / P2MR `bc1z...` and Waystone/SHRINCS are still proposals).
 - The most quantum-resistant spendable Bitcoin address today is a **fresh, never-reused native SegWit (`bc1q...`, P2WPKH)** address, because your public key stays hidden behind `HASH160` (`RIPEMD160(SHA256(pubkey))`) until you spend from it (unlike Taproot `bc1p...`, which exposes the public key immediately).
 - [`deploy/create-wallet.sh`](deploy/create-wallet.sh) uses OpenSSL's audited `secp256k1` CSPRNG, verifies all encoding math against the official Bitcoin test vector (`privkey=1` → `bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4`), and stores the private key/WIF encrypted with `AES-256-CBC` + `PBKDF2-SHA512` (600,000 iterations) in `/root/.btc-lottery-wallet/wallet.json.enc` (`chmod 400`).

@@ -23,7 +23,9 @@ set -euo pipefail
 SCRIPT_DIR="$(cd -- "$(dirname -- "${BASH_SOURCE[0]}")" && pwd)"
 PROJECT_DIR="$(cd -- "$SCRIPT_DIR/.." && pwd)"
 
-GO_VERSION="${GO_VERSION:-1.24.3}"
+GO_VERSION="${GO_VERSION:-1.26.12}"
+# Official SHA-256 sums from https://go.dev/dl/ (set GO_SHA256 if you override GO_VERSION).
+GO_SHA256="${GO_SHA256:-}"
 APP_DIR="/opt/btc-lottery-miner"
 SERVICE_NAME="btc-lottery-miner"
 TMP_FILES=()
@@ -117,7 +119,7 @@ check_binary_arch_match() {
 detect_chat_id_via_lxc() {
   local ctid="$1"
   local token_file="$2"
-  warn "Send any message (e.g. /start) to your Telegram bot now, then press Enter to auto-detect your chat ID."
+  warn "Send any message (e.g. /start) to your Telegram bot now, then press Enter to auto-detect your chat ID." >&2
   read -r -p "Press Enter when ready (or Ctrl+C to abort): " _ || true
 
   # Pass token via temporary file inside LXC so it never appears in process args.
@@ -127,7 +129,8 @@ detect_chat_id_via_lxc() {
     set -euo pipefail
     trap "rm -f /tmp/.tg_tok" EXIT
     TOK="$(cat /tmp/.tg_tok)"
-    BODY="$(curl -fsS --max-time 15 "https://api.telegram.org/bot${TOK}/getUpdates" || true)"
+    # URL goes via stdin so the token stays out of the process arguments.
+    BODY="$(printf "url = \"https://api.telegram.org/bot%s/getUpdates\"\n" "$TOK" | curl -fsS --max-time 15 -K - || true)"
     printf "%s" "$BODY" | python3 -c "
 import json, sys
 try:
@@ -142,6 +145,7 @@ except Exception:
     pass
 "
   ' 2>/dev/null || true)"
+  [[ "$chat_id" =~ ^-?[0-9]+$ ]] || chat_id=""
   echo "$chat_id"
 }
 
@@ -150,6 +154,13 @@ main() {
 
   local HOST_ARCH
   HOST_ARCH="$(detect_arch)"
+  if [[ -z "$GO_SHA256" ]]; then
+    case "$GO_VERSION-$HOST_ARCH" in
+      1.26.12-amd64) GO_SHA256=625e6b3f7170876645a980a9c5813c1bba8b3182ba2d06f002b8dcbb599b9f1f ;;
+      1.26.12-arm64) GO_SHA256=f9d17b1a3568a74cf5ff519f43de64dd6b90460fb0fc875324b3df8aba991428 ;;
+      *) die "No pinned checksum for Go $GO_VERSION ($HOST_ARCH); set GO_SHA256." ;;
+    esac
+  fi
 
   echo ""
   echo "=========================================================="
@@ -374,6 +385,7 @@ main() {
       set -euo pipefail
       export PATH=\"/usr/local/go/bin:\$PATH\"
       curl -fsSL \"https://go.dev/dl/go${GO_VERSION}.linux-${HOST_ARCH}.tar.gz\" -o /tmp/go.tar.gz
+      echo \"${GO_SHA256}  /tmp/go.tar.gz\" | sha256sum -c -
       rm -rf /usr/local/go
       tar -C /usr/local -xzf /tmp/go.tar.gz
       rm -f /tmp/go.tar.gz

@@ -4,10 +4,12 @@ import (
 	"bytes"
 	"context"
 	"encoding/json"
+	"errors"
 	"fmt"
 	"io"
 	"log"
 	"net/http"
+	"net/url"
 	"strings"
 	"sync"
 	"time"
@@ -19,6 +21,15 @@ type CommandHandler func(cmd, args string) string
 type queuedMsg struct {
 	text     string
 	priority bool
+}
+
+// redact strips the bot token, which net/http embeds in error URLs.
+func (b *Bot) redact(err error) error {
+	var ue *url.Error
+	if errors.As(err, &ue) {
+		return fmt.Errorf("telegram %s request failed: %w", ue.Op, ue.Err)
+	}
+	return err
 }
 
 // Bot handles rate-limited outbound Telegram messages and long-polling inbound commands.
@@ -205,8 +216,8 @@ func (b *Bot) sendHTTP(ctx context.Context, htmlText string) (retryAfter int, er
 		return 0, err
 	}
 
-	url := fmt.Sprintf("%s/bot%s/sendMessage", b.baseURL, b.token)
-	req, err := http.NewRequestWithContext(ctx, http.MethodPost, url, bytes.NewReader(payload))
+	endpoint := fmt.Sprintf("%s/bot%s/sendMessage", b.baseURL, b.token)
+	req, err := http.NewRequestWithContext(ctx, http.MethodPost, endpoint, bytes.NewReader(payload))
 	if err != nil {
 		return 0, err
 	}
@@ -214,7 +225,7 @@ func (b *Bot) sendHTTP(ctx context.Context, htmlText string) (retryAfter int, er
 
 	resp, err := b.client.Do(req)
 	if err != nil {
-		return 0, err
+		return 0, b.redact(err)
 	}
 	defer resp.Body.Close()
 
@@ -298,15 +309,15 @@ func (b *Bot) pollLoop(ctx context.Context) {
 }
 
 func (b *Bot) getUpdates(ctx context.Context, timeoutSec int) ([]update, error) {
-	url := fmt.Sprintf("%s/bot%s/getUpdates?offset=%d&timeout=%d&allowed_updates=%%5B%%22message%%22%%5D",
+	endpoint := fmt.Sprintf("%s/bot%s/getUpdates?offset=%d&timeout=%d&allowed_updates=%%5B%%22message%%22%%5D",
 		b.baseURL, b.token, b.offset, timeoutSec)
-	req, err := http.NewRequestWithContext(ctx, http.MethodGet, url, nil)
+	req, err := http.NewRequestWithContext(ctx, http.MethodGet, endpoint, nil)
 	if err != nil {
 		return nil, err
 	}
 	resp, err := b.client.Do(req)
 	if err != nil {
-		return nil, err
+		return nil, b.redact(err)
 	}
 	defer resp.Body.Close()
 
