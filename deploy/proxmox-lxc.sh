@@ -119,7 +119,7 @@ check_binary_arch_match() {
 detect_chat_id_via_lxc() {
   local ctid="$1"
   local token_file="$2"
-  warn "Send any message (e.g. /start) to your Telegram bot now, then press Enter to auto-detect your chat ID."
+  warn "Send any message (e.g. /start) to your Telegram bot now, then press Enter to auto-detect your chat ID." >&2
   read -r -p "Press Enter when ready (or Ctrl+C to abort): " _ || true
 
   # Pass token via temporary file inside LXC so it never appears in process args.
@@ -145,6 +145,7 @@ except Exception:
     pass
 "
   ' 2>/dev/null || true)"
+  [[ "$chat_id" =~ ^-?[0-9]+$ ]] || chat_id=""
   echo "$chat_id"
 }
 
