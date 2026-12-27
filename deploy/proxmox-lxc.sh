@@ -219,7 +219,15 @@ main() {
       fi
     fi
     if [[ -z "${BTC_ADDRESS:-}" ]]; then
-      read -r -p "Bitcoin payout address (from a hardware or offline wallet): " BTC_ADDRESS || true
+      read -r -p "Bitcoin payout address (leave blank to generate encrypted bc1q... wallet on host): " BTC_ADDRESS || true
+    fi
+    if [[ -z "${BTC_ADDRESS:-}" ]]; then
+      if [[ -x "$SCRIPT_DIR/create-wallet.sh" || -f "$SCRIPT_DIR/create-wallet.sh" ]]; then
+        bash "$SCRIPT_DIR/create-wallet.sh"
+        BTC_ADDRESS="$(tr -d '[:space:]' < /root/.btc-lottery-wallet/address.txt)"
+      else
+        die "BTC_ADDRESS is required unless OFFLINE_MODE=true (or deploy/create-wallet.sh is present)."
+      fi
     fi
     [[ -n "${BTC_ADDRESS:-}" ]] || die "BTC_ADDRESS is required unless OFFLINE_MODE=true."
   else

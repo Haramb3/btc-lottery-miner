@@ -109,7 +109,7 @@ docker run -d --name btc-miner --restart unless-stopped \
 The included [`deploy/proxmox-lxc.sh`](deploy/proxmox-lxc.sh) script runs from your **Proxmox node console** (as `root`) and automates everything:
 - Auto-detects the next free `CTID`, active `rootdir` & `vztmpl` storage, and bridge (`vmbr0`).
 - Downloads the Debian 12 LXC template if not cached yet.
-- Asks for a payout address. Create it with a hardware or offline wallet, not on the hypervisor.
+- If you don't have a Bitcoin payout address yet, it automatically offers to run [`deploy/create-wallet.sh`](deploy/create-wallet.sh) right on the **Proxmox host** (never inside the LXC) to generate a fresh, encrypted single-use `bc1q...` (P2WPKH) payout wallet — only the public address is passed into the mining LXC.
 - Creates a lightweight **unprivileged LXC** (`1 vCPU`, `cpuunits=128`, `256 MB RAM`, `2 GB disk`, `onboot=1`).
 - Securely prompts for `TELEGRAM_BOT_TOKEN` (hidden input) — **never paste tokens in chat** — and can even auto-detect your `TELEGRAM_CHAT_ID` after you message `/start` to your bot.
 - Installs either the prebuilt matching-arch binary or compiles a fresh static Go `1.24` binary inside the LXC and deletes Go afterwards so the container stays tiny.
@@ -125,7 +125,7 @@ bash "/root/btc-lottery-miner-$SHA/deploy/proxmox-lxc.sh"
 *(You can also pass overrides non-interactively, e.g. `CTID=120 MINER_DUTY_CYCLE=15 OFFLINE_MODE=true bash deploy/proxmox-lxc.sh`.)*
 
 ### Wallet & Post-Quantum Note (`deploy/create-wallet.sh`)
-> Prefer a hardware or offline wallet. This script handles the private key and passphrase on the host, including temporary files on disk, and is no longer run by the installer.
+> Prefer a hardware or offline wallet. This script handles the private key and passphrase on the host, including temporary files on disk,. The installer runs it if you leave the payout address blank.
 - As of December 2026, Bitcoin mainnet does **not** yet have active post-quantum signature schemes (BIP-360 / P2MR `bc1z...` and Waystone/SHRINCS are still proposals).
 - The most quantum-resistant spendable Bitcoin address today is a **fresh, never-reused native SegWit (`bc1q...`, P2WPKH)** address, because your public key stays hidden behind `HASH160` (`RIPEMD160(SHA256(pubkey))`) until you spend from it (unlike Taproot `bc1p...`, which exposes the public key immediately).
 - [`deploy/create-wallet.sh`](deploy/create-wallet.sh) uses OpenSSL's audited `secp256k1` CSPRNG, verifies all encoding math against the official Bitcoin test vector (`privkey=1` → `bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4`), and stores the private key/WIF encrypted with `AES-256-CBC` + `PBKDF2-SHA512` (600,000 iterations) in `/root/.btc-lottery-wallet/wallet.json.enc` (`chmod 400`).
